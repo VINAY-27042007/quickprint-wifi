@@ -13,16 +13,28 @@ import razorpay
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
+SHOP_NAME = os.getenv("SHOP_NAME", "QuickPrint Wi-Fi")
+UPI_ID = os.getenv("UPI_ID", "8184839427@ybl")
+PRINTER_NAME = os.getenv("PRINTER_NAME", "HPB84BD9 (HP DeskJet 4530 series)")
+STATION_URL = os.getenv("STATION_URL", "https://quickprint-wifi.onrender.com")
+
+# Optional bank transfer details (set via Render Environment Variables, NOT in GitHub)
+BANK_HOLDER = os.getenv("BANK_HOLDER", "")
+BANK_NAME = os.getenv("BANK_NAME", "")
+BANK_ACCOUNT = os.getenv("BANK_ACCOUNT", "")
+BANK_IFSC = os.getenv("BANK_IFSC", "")
+
 DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() == "true"
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
-WORKER_TOKEN = os.getenv("WORKER_TOKEN", "change-this-secret-token")
+WORKER_TOKEN = os.getenv("WORKER_TOKEN", "00000000")
 
-rzp_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if not DEMO_MODE else None
+RAZORPAY_READY = bool(RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET)
+rzp_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if (not DEMO_MODE and RAZORPAY_READY) else None
 
 app = Flask(__name__)
 
-# In-memory job store (for production, replace with SQLite/Redis)
+# In-memory job store (for multi-worker production, replace with SQLite/Redis)
 jobs = {}
 job_queue = deque()
 kiosk_state = {
@@ -67,8 +79,26 @@ def check_worker_auth() -> bool:
 
 
 @app.get("/")
-def home():
+@app.get("/kiosk")
+@app.get("/admin")
+def serve_app():
     return send_file("smartprint_kiosk.html")
+
+
+@app.get("/api/config")
+def api_config():
+    return jsonify({
+        "shop_name": SHOP_NAME,
+        "upi_id": UPI_ID,
+        "printer_name": PRINTER_NAME,
+        "station_url": STATION_URL,
+        "bank_holder": BANK_HOLDER,
+        "bank_name": BANK_NAME,
+        "bank_account": BANK_ACCOUNT,
+        "bank_ifsc": BANK_IFSC,
+        "demo_mode": DEMO_MODE,
+        "razorpay_ready": RAZORPAY_READY,
+    })
 
 
 @app.get("/api/kiosk-status")
@@ -132,6 +162,11 @@ def create_order():
             "pages": pages,
         })
 
+    if not rzp_client:
+        return jsonify({
+            "error": "Live payment mode is on, but RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is missing in Render Environment Variables."
+        }), 500
+
     order = rzp_client.order.create({
         "amount": amount_inr * 100,
         "currency": "INR",
@@ -160,7 +195,7 @@ def verify_and_print():
         return jsonify({"error": "Job not found"}), 404
 
     if job["status"] in {"queued", "printing", "completed"}:
-        return jsonify({"status": job["status"], "printer": "HPB84BD9 (HP DeskJet 4530 series)", "amount_inr": job["amount_inr"]})
+        return jsonify({"status": job["status"], "printer": PRINTER_NAME, "amount_inr": job["amount_inr"]})
 
     if not DEMO_MODE:
         body = f"{data.get('razorpay_order_id', '')}|{data.get('razorpay_payment_id', '')}".encode()
@@ -176,7 +211,7 @@ def verify_and_print():
 
     return jsonify({
         "status": "queued",
-        "printer": "HPB84BD9 (HP DeskJet 4530 series)",
+        "printer": PRINTER_NAME,
         "amount_inr": job["amount_inr"],
     })
 

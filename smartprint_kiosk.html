@@ -89,7 +89,7 @@
 </head>
 <body class="min-h-screen flex flex-col">
   <!-- Header -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+  <header id="app-header" class="bg-white border-b border-slate-200 sticky top-0 z-30">
     <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
@@ -104,7 +104,7 @@
         </div>
       </div>
 
-      <nav class="flex items-center bg-slate-100 p-1 rounded-xl gap-1 shrink-0" aria-label="Main navigation">
+      <nav id="app-nav" class="flex items-center bg-slate-100 p-1 rounded-xl gap-1 shrink-0" aria-label="Main navigation">
         <button type="button" data-tab="print" class="nav-tab tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
           <i data-lucide="upload-cloud" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
           <span>Print</span>
@@ -369,7 +369,7 @@
             <div class="text-right text-xs text-emerald-900 space-y-0.5">
               <p id="pay-order-id" class="font-bold">Order #QP-1001</p>
               <p id="pay-summary-line">0 pages &bull; B&amp;W &bull; 1-Sided</p>
-              <p class="text-emerald-700">UPI ID: <span id="pay-upi-id" class="font-semibold">quickprint@upi</span></p>
+              <p class="text-emerald-700">UPI ID: <span id="pay-upi-id" class="font-semibold">8184839427@ybl</span></p>
             </div>
           </div>
 
@@ -386,6 +386,17 @@
                 <span>Copy UPI ID</span>
               </button>
             </div>
+          </div>
+
+          <div id="bank-details-card" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs space-y-1.5">
+            <div class="flex items-center justify-between">
+              <p class="font-bold text-slate-800 uppercase tracking-wide">Bank Transfer Details (Optional)</p>
+              <button type="button" id="copy-bank-btn" class="text-blue-600 hover:text-blue-700 font-semibold">Copy</button>
+            </div>
+            <p class="text-slate-600">Account Holder: <span id="pay-bank-holder" class="font-semibold text-slate-900">-</span></p>
+            <p class="text-slate-600">Bank Name: <span id="pay-bank-name" class="font-semibold text-slate-900">-</span></p>
+            <p class="text-slate-600">Account No: <span id="pay-bank-account" class="font-mono font-semibold text-slate-900">-</span></p>
+            <p class="text-slate-600">IFSC Code: <span id="pay-bank-ifsc" class="font-mono font-semibold text-slate-900">-</span></p>
           </div>
 
           <div id="server-status-banner" class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 flex items-start gap-2">
@@ -477,7 +488,7 @@
 
         <div class="space-y-2">
           <label for="station-url-input" class="text-xs font-bold uppercase tracking-wider text-slate-500">Website URL for QR Code</label>
-          <input id="station-url-input" type="url" value="https://quickprint-wifi.netlify.app" placeholder="https://your-site.com or http://192.168.1.25:8000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <input id="station-url-input" type="url" value="https://quickprint-wifi.onrender.com" placeholder="https://your-site.com or http://192.168.1.25:8000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
           <p class="text-xs text-slate-500">
             After you host this HTML file online (e.g., Netlify, Vercel, or GitHub Pages) or run it on your PC on the same Wi-Fi, paste that exact link here to update the QR code.
           </p>
@@ -527,7 +538,7 @@
           </div>
         </div>
 
-        <p id="poster-url-display" class="text-xs font-mono text-slate-500 break-all">https://quickprint-wifi.netlify.app</p>
+        <p id="poster-url-display" class="text-xs font-mono text-slate-500 break-all">https://quickprint-wifi.onrender.com</p>
       </div>
     </section>
 
@@ -546,7 +557,7 @@
           </div>
           <div class="space-y-1.5">
             <label for="setting-upi-id" class="text-xs font-bold text-slate-600">Your Merchant UPI ID</label>
-            <input id="setting-upi-id" type="text" value="quickprint@upi" placeholder="yourname@okaxis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input id="setting-upi-id" type="text" value="8184839427@ybl" placeholder="yourname@okaxis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div class="space-y-1.5 sm:col-span-2">
             <label for="setting-printer-name" class="text-xs font-bold text-slate-600">Wi-Fi Printer Name / Label</label>
@@ -556,11 +567,36 @@
               <button type="button" data-printer-preset="EPSON876450 (L3150 Series)" class="printer-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">EPSON876450 (L3150)</button>
             </div>
           </div>
-          <div class="space-y-1.5 sm:col-span-2">
-            <label for="setting-api-url" class="text-xs font-bold text-slate-600">Print Server URL (optional)</label>
-            <input id="setting-api-url" type="url" value="" placeholder="Leave blank when served directly by print_server.py (or paste https://...trycloudflare.com)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-            <p class="text-[11px] text-slate-500">Uses <code>/api/create-order</code> and <code>/api/verify-and-print</code> on this URL.</p>
+          <div class="space-y-1.5 sm:col-span-2 pt-2 border-t border-slate-200">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Bank Account Details (Optional — best set via Render Environment Variables)</p>
           </div>
+          <div class="space-y-1.5">
+            <label for="setting-bank-holder" class="text-xs font-bold text-slate-600">Account Holder Name</label>
+            <input id="setting-bank-holder" type="text" value="" placeholder="Name on bank account" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="setting-bank-name" class="text-xs font-bold text-slate-600">Bank Name</label>
+            <input id="setting-bank-name" type="text" value="" placeholder="e.g. SBI, HDFC, ICICI" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="setting-bank-account" class="text-xs font-bold text-slate-600">Account Number</label>
+            <input id="setting-bank-account" type="text" value="" placeholder="Enter account number" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="setting-bank-ifsc" class="text-xs font-bold text-slate-600">IFSC Code</label>
+            <input id="setting-bank-ifsc" type="text" value="" placeholder="e.g. SBIN0001234" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="space-y-1.5 sm:col-span-2 pt-2 border-t border-slate-200">
+            <label for="setting-api-url" class="text-xs font-bold text-slate-600">Print Server URL (optional)</label>
+            <input id="setting-api-url" type="url" value="" placeholder="Leave blank when served directly by cloud_server.py" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <p class="text-[11px] text-slate-500">Uses <code>/api/config</code>, <code>/api/create-order</code>, and <code>/api/verify-and-print</code> on this URL.</p>
+          </div>
+        </div>
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-600 space-y-1">
+          <p class="font-bold text-slate-800">Device Links (Laptop vs. Tablet vs. Customer Phone)</p>
+          <p><strong>Customer Phone:</strong> <code class="bg-white px-1.5 py-0.5 rounded border">https://quickprint-wifi.onrender.com/</code> (Print page only)</p>
+          <p><strong>Lenovo Tab M10:</strong> <code class="bg-white px-1.5 py-0.5 rounded border">https://quickprint-wifi.onrender.com/kiosk</code> (Kiosk QR screen only — no settings access)</p>
+          <p><strong>Your Laptop (Admin):</strong> <code class="bg-white px-1.5 py-0.5 rounded border">https://quickprint-wifi.onrender.com/admin</code> (Full access to all tabs)</p>
         </div>
 
         <button type="button" id="save-settings-btn" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
@@ -630,7 +666,7 @@
                 <p class="text-base font-extrabold">&#8377;10 / pg</p>
               </div>
             </div>
-            <p id="kiosk-url-caption" class="text-[11px] font-mono text-slate-500 break-all">https://quickprint-wifi.netlify.app</p>
+            <p id="kiosk-url-caption" class="text-[11px] font-mono text-slate-500 break-all">https://quickprint-wifi.onrender.com</p>
           </div>
 
           <!-- Right: Live Status & Quick Steps -->
@@ -668,7 +704,7 @@
     </section>
   </main>
 
-  <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
+  <footer id="app-footer" class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
     <span id="footer-shop">QuickPrint Wi-Fi</span> &bull; &#8377;2 Black &amp; White &bull; &#8377;10 Color &bull; Pay via UPI &amp; Collect Your Print
   </footer>
 
@@ -688,13 +724,20 @@
       copies: 1,
       orderId: 'QP-' + Math.floor(1000 + Math.random() * 9000),
       shopName: 'QuickPrint Wi-Fi',
-      upiId: 'quickprint@upi',
+      upiId: '8184839427@ybl',
+      bankHolder: '',
+      bankName: '',
+      bankAccount: '',
+      bankIfsc: '',
+      demoMode: true,
+      razorpayReady: false,
       printerName: 'HPB84BD9 (HP DeskJet 4530 series)',
       apiBaseUrl: '',
-      stationUrl: 'https://quickprint-wifi.netlify.app',
+      stationUrl: 'https://quickprint-wifi.onrender.com',
       stationSubtitle: 'Scan to upload PDF/JPG, pay via UPI & print instantly',
       printTimer: null,
-      kioskPollTimer: null
+      kioskPollTimer: null,
+      viewMode: 'customer' // 'customer' | 'kiosk' | 'admin' 
     };
 
     try {
@@ -703,6 +746,10 @@
         const parsed = JSON.parse(saved);
         if (parsed.shopName) state.shopName = parsed.shopName;
         if (parsed.upiId) state.upiId = parsed.upiId;
+        if (parsed.bankHolder) state.bankHolder = parsed.bankHolder;
+        if (parsed.bankName) state.bankName = parsed.bankName;
+        if (parsed.bankAccount) state.bankAccount = parsed.bankAccount;
+        if (parsed.bankIfsc) state.bankIfsc = parsed.bankIfsc;
         if (parsed.printerName) state.printerName = parsed.printerName;
         if (typeof parsed.apiBaseUrl === 'string') state.apiBaseUrl = parsed.apiBaseUrl;
         if (parsed.stationUrl) state.stationUrl = parsed.stationUrl;
@@ -715,6 +762,10 @@
         localStorage.setItem('quickprint_settings_v1', JSON.stringify({
           shopName: state.shopName,
           upiId: state.upiId,
+          bankHolder: state.bankHolder,
+          bankName: state.bankName,
+          bankAccount: state.bankAccount,
+          bankIfsc: state.bankIfsc,
           printerName: state.printerName,
           apiBaseUrl: state.apiBaseUrl,
           stationUrl: state.stationUrl,
@@ -798,6 +849,10 @@
       document.getElementById('footer-shop').textContent = state.shopName;
       document.getElementById('setting-shop-name').value = state.shopName;
       document.getElementById('setting-upi-id').value = state.upiId;
+      document.getElementById('setting-bank-holder').value = state.bankHolder || '';
+      document.getElementById('setting-bank-name').value = state.bankName || '';
+      document.getElementById('setting-bank-account').value = state.bankAccount || '';
+      document.getElementById('setting-bank-ifsc').value = state.bankIfsc || '';
       document.getElementById('setting-printer-name').value = state.printerName;
       document.getElementById('setting-api-url').value = state.apiBaseUrl || '';
       document.getElementById('station-url-input').value = state.stationUrl;
@@ -955,6 +1010,27 @@
       document.getElementById('pay-order-id').textContent = `Order #${state.orderId}`;
       document.getElementById('pay-summary-line').textContent = `${t.totalPages} page(s) • ${modeLabel} • ${sidesLabel}`;
       document.getElementById('pay-upi-id').textContent = state.upiId;
+
+      const hasBank = Boolean((state.bankAccount || '').trim() && (state.bankIfsc || '').trim());
+      document.getElementById('bank-details-card').classList.toggle('hidden', !hasBank);
+      if (hasBank) {
+        document.getElementById('pay-bank-holder').textContent = state.bankHolder || state.shopName;
+        document.getElementById('pay-bank-name').textContent = state.bankName || '-';
+        document.getElementById('pay-bank-account').textContent = state.bankAccount;
+        document.getElementById('pay-bank-ifsc').textContent = state.bankIfsc;
+      }
+
+      const payLabel = document.getElementById('pay-and-print-label');
+      if (state.demoMode) {
+        payLabel.textContent = 'Start Test Print (Demo Mode — No Charge)';
+        setServerBanner('warn', 'Server is in <strong>DEMO_MODE=true</strong>. Tap below to send this job straight to your HP printer without charging.');
+      } else if (state.razorpayReady) {
+        payLabel.textContent = 'Pay via Razorpay UPI & Print Now';
+        setServerBanner('success', 'Live UPI Checkout ready. Payment goes straight to your Razorpay account and printing starts automatically after verification.');
+      } else {
+        payLabel.textContent = 'Pay via Razorpay & Print Now';
+        setServerBanner('warn', 'To auto-verify UPI payments, add <code>DEMO_MODE=false</code>, <code>RAZORPAY_KEY_ID</code>, and <code>RAZORPAY_KEY_SECRET</code> in Render Environment Variables. Customers can also pay directly to <strong>' + escapeHtml(state.upiId) + '</strong> above.');
+      }
 
       const upiUrl = `upi://pay?pa=${encodeURIComponent(state.upiId)}&pn=${encodeURIComponent(state.shopName)}&am=${encodeURIComponent(t.amount.toFixed(2))}&cu=INR&tn=${encodeURIComponent('Print Order ' + state.orderId)}`;
       document.getElementById('upi-deep-link').href = upiUrl;
@@ -1217,7 +1293,7 @@
     }
 
     function renderKioskScreen() {
-      const url = state.stationUrl || 'https://quickprint-wifi.netlify.app';
+      const url = state.stationUrl || 'https://quickprint-wifi.onrender.com';
       document.getElementById('kiosk-shop-name').textContent = state.shopName;
       document.getElementById('kiosk-printer-label').textContent = state.printerName;
       document.getElementById('kiosk-url-caption').textContent = url;
@@ -1300,7 +1376,7 @@
     }
 
     function renderStationQR() {
-      const url = (document.getElementById('station-url-input').value || '').trim() || 'https://quickprint-wifi.netlify.app';
+      const url = (document.getElementById('station-url-input').value || '').trim() || 'https://quickprint-wifi.onrender.com';
       const subtitle = (document.getElementById('station-note-input').value || '').trim() || 'Scan to upload PDF/JPG, pay via UPI & print instantly';
       state.stationUrl = url;
       state.stationSubtitle = subtitle;
@@ -1401,6 +1477,10 @@
     });
 
     document.getElementById('copy-upi-btn').addEventListener('click', () => copyText(state.upiId, 'UPI ID'));
+    document.getElementById('copy-bank-btn').addEventListener('click', () => {
+      const txt = `Holder: ${state.bankHolder || state.shopName} | Bank: ${state.bankName} | A/C: ${state.bankAccount} | IFSC: ${state.bankIfsc}`;
+      copyText(txt, 'Bank details');
+    });
     document.getElementById('copy-url-btn').addEventListener('click', () => copyText(state.stationUrl, 'Website link'));
     document.getElementById('print-poster-btn').addEventListener('click', () => window.print());
     document.getElementById('kiosk-refresh-btn').addEventListener('click', () => {
@@ -1422,7 +1502,11 @@
 
     document.getElementById('save-settings-btn').addEventListener('click', () => {
       state.shopName = document.getElementById('setting-shop-name').value.trim() || 'QuickPrint Wi-Fi';
-      state.upiId = document.getElementById('setting-upi-id').value.trim() || 'quickprint@upi';
+      state.upiId = document.getElementById('setting-upi-id').value.trim() || '8184839427@ybl';
+      state.bankHolder = document.getElementById('setting-bank-holder').value.trim();
+      state.bankName = document.getElementById('setting-bank-name').value.trim();
+      state.bankAccount = document.getElementById('setting-bank-account').value.trim();
+      state.bankIfsc = document.getElementById('setting-bank-ifsc').value.trim().toUpperCase();
       state.printerName = document.getElementById('setting-printer-name').value.trim() || 'HPB84BD9 (HP DeskJet 4530 series)';
       state.apiBaseUrl = document.getElementById('setting-api-url').value.trim().replace(/\/+$/, '');
       persistSettings();
@@ -1430,10 +1514,70 @@
       showToast('Settings saved!', 'success');
     });
 
+    function detectViewMode() {
+      const path = (window.location.pathname || '/').toLowerCase();
+      const params = new URLSearchParams(window.location.search || '');
+      const modeParam = (params.get('mode') || '').toLowerCase();
+      if (modeParam === 'kiosk' || path.endsWith('/kiosk')) return 'kiosk';
+      if (modeParam === 'admin' || path.endsWith('/admin')) return 'admin';
+      // In standalone Canvas/file preview show all tabs so the owner can explore everything
+      if (window.location.protocol === 'file:' || window.location.hostname.includes('sandbox') || window.location.hostname.includes('googleusercontent')) return 'admin';
+      return 'customer';
+    }
+
+    function applyViewMode(mode) {
+      state.viewMode = mode;
+      const header = document.getElementById('app-header');
+      const nav = document.getElementById('app-nav');
+      const footer = document.getElementById('app-footer');
+
+      if (mode === 'kiosk') {
+        header.classList.add('hidden');
+        footer.classList.add('hidden');
+        switchTab('kiosk');
+      } else if (mode === 'customer') {
+        header.classList.remove('hidden');
+        nav.classList.add('hidden');
+        footer.classList.remove('hidden');
+        switchTab('print');
+      } else {
+        header.classList.remove('hidden');
+        nav.classList.remove('hidden');
+        footer.classList.remove('hidden');
+      }
+    }
+
+    async function loadServerConfig() {
+      const base = getApiBase();
+      const canFetch = base.startsWith('https://') || (window.location.protocol.startsWith('http') && !window.location.hostname.includes('sandbox') && !window.location.hostname.includes('googleusercontent'));
+      if (!canFetch) return;
+      try {
+        const res = await fetch(`${base}/api/config`);
+        if (!res.ok) return;
+        const cfg = await res.json();
+        if (cfg.shop_name) state.shopName = cfg.shop_name;
+        if (cfg.upi_id) state.upiId = cfg.upi_id;
+        if (cfg.printer_name) state.printerName = cfg.printer_name;
+        if (cfg.station_url) state.stationUrl = cfg.station_url;
+        if (typeof cfg.bank_holder === 'string' && cfg.bank_holder) state.bankHolder = cfg.bank_holder;
+        if (typeof cfg.bank_name === 'string' && cfg.bank_name) state.bankName = cfg.bank_name;
+        if (typeof cfg.bank_account === 'string' && cfg.bank_account) state.bankAccount = cfg.bank_account;
+        if (typeof cfg.bank_ifsc === 'string' && cfg.bank_ifsc) state.bankIfsc = cfg.bank_ifsc;
+        state.demoMode = Boolean(cfg.demo_mode);
+        state.razorpayReady = Boolean(cfg.razorpay_ready);
+        renderSettings();
+        renderStationQR();
+        if (state.viewMode === 'kiosk') renderKioskScreen();
+        if (state.step === 3) renderPaymentStep();
+      } catch (e) {}
+    }
+
     // Init
     renderSettings();
     renderSummary();
     renderStationQR();
+    applyViewMode(detectViewMode());
+    loadServerConfig();
     if (window.lucide) lucide.createIcons();
   </script>
 </body>
