@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickPrint Wi-Fi — Instant Upload, UPI Pay &amp; Print</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f6fa;
+      color: #0f172a;
+    }
+    .tab-active {
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+    .tab-inactive {
+      color: #475569;
+    }
+    .tab-inactive:hover {
+      background-color: #e2e8f0;
+      color: #0f172a;
+    }
+    .option-card {
+      transition: all 0.16s ease;
+    }
+    .option-card.selected {
+      border-color: #2563eb;
+      background-color: #eff6ff;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+    }
+    .drop-active {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+    }
+    #upi-qr-container img,
+    #upi-qr-container canvas,
+    #station-qr-container img,
+    #station-qr-container canvas,
+    #kiosk-qr-container img,
+    #kiosk-qr-container canvas {
+      margin: 0 auto;
+      border-radius: 10px;
+    }
+    #tab-kiosk:fullscreen {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      padding: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    @keyframes print-slide {
+      0% { transform: translateY(-22px); opacity: 0; }
+      30% { opacity: 1; }
+      100% { transform: translateY(18px); opacity: 1; }
+    }
+    .paper-printing {
+      animation: print-slide 1.8s ease-in-out infinite;
+    }
+    .toast-enter {
+      animation: fadeUp 0.2s ease-out;
+    }
+    @keyframes fadeUp {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #poster-printable, #poster-printable * { visibility: visible; }
+      #poster-printable {
+        position: fixed;
+        inset: 0;
+        margin: 0;
+        box-shadow: none;
+        border: none;
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="printer" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 id="header-shop-name" class="text-sm sm:text-base font-bold text-slate-900 truncate leading-tight">QuickPrint Wi-Fi</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+            <span id="header-printer-name" class="truncate">Wi-Fi Printer Ready</span>
+          </p>
+        </div>
+      </div>
+
+      <nav class="flex items-center bg-slate-100 p-1 rounded-xl gap-1 shrink-0" aria-label="Main navigation">
+        <button type="button" data-tab="print" class="nav-tab tab-active px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="upload-cloud" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+          <span>Print</span>
+        </button>
+        <button type="button" data-tab="qr" class="nav-tab tab-inactive px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="qr-code" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+          <span>Station QR</span>
+        </button>
+        <button type="button" data-tab="kiosk" class="nav-tab tab-inactive px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="monitor" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+          <span>Kiosk Screen</span>
+        </button>
+        <button type="button" data-tab="setup" class="nav-tab tab-inactive px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="settings" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+          <span>Setup</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
+    <!-- TAB 1: PRINT FLOW -->
+    <section id="tab-print" class="space-y-6">
+      <!-- Step Indicator -->
+      <div class="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 shadow-sm">
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="step-pill flex flex-col items-center gap-1" data-step="1">
+            <span class="step-num w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+            <span class="text-[11px] sm:text-xs font-semibold text-blue-700">Upload</span>
+          </div>
+          <div class="step-pill flex flex-col items-center gap-1" data-step="2">
+            <span class="step-num w-7 h-7 rounded-full bg-slate-200 text-slate-600 text-xs font-bold flex items-center justify-center">2</span>
+            <span class="text-[11px] sm:text-xs font-medium text-slate-500">Options</span>
+          </div>
+          <div class="step-pill flex flex-col items-center gap-1" data-step="3">
+            <span class="step-num w-7 h-7 rounded-full bg-slate-200 text-slate-600 text-xs font-bold flex items-center justify-center">3</span>
+            <span class="text-[11px] sm:text-xs font-medium text-slate-500">UPI Pay</span>
+          </div>
+          <div class="step-pill flex flex-col items-center gap-1" data-step="4">
+            <span class="step-num w-7 h-7 rounded-full bg-slate-200 text-slate-600 text-xs font-bold flex items-center justify-center">4</span>
+            <span class="text-[11px] sm:text-xs font-medium text-slate-500">Print</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 1: Upload -->
+      <div id="step-1" class="step-panel grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Upload Files to Print</h2>
+            <p class="text-sm text-slate-500 mt-0.5">Select PDF, JPG, PNG, WEBP, or document files from your phone or computer.</p>
+          </div>
+
+          <div id="drop-zone" class="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center cursor-pointer hover:border-blue-500 hover:bg-blue-50/40 transition">
+            <input id="file-input" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.txt,.doc,.docx" class="hidden" />
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+              <i data-lucide="file-up" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm sm:text-base font-semibold text-slate-800">Tap to choose files or drag &amp; drop here</p>
+            <p class="text-xs text-slate-500 mt-1">PDF, JPG, JPEG, PNG, WEBP, TXT, DOC/DOCX supported</p>
+          </div>
+
+          <div id="file-list-wrapper" class="hidden space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-800">Uploaded Files (<span id="file-count">0</span>)</h3>
+              <button type="button" id="clear-files-btn" class="text-xs font-semibold text-rose-600 hover:text-rose-700">Clear all</button>
+            </div>
+            <div id="file-list" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <aside class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-5 h-fit">
+          <div class="space-y-4">
+            <h3 class="text-sm font-bold text-slate-900">Simple Per-Page Pricing</h3>
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-8 h-8 rounded-lg bg-slate-800 text-white flex items-center justify-center text-xs font-bold">B&amp;W</span>
+                  <div>
+                    <p class="text-xs font-semibold text-slate-900">Black &amp; White</p>
+                    <p class="text-[11px] text-slate-500">1-sided or 2-sided</p>
+                  </div>
+                </div>
+                <span class="text-sm font-bold text-slate-900">&#8377;2 / page</span>
+              </div>
+              <div class="flex items-center justify-between p-3 rounded-xl bg-blue-50/70 border border-blue-200">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 via-purple-600 to-rose-500 text-white flex items-center justify-center text-xs font-bold">CLR</span>
+                  <div>
+                    <p class="text-xs font-semibold text-slate-900">Color Print</p>
+                    <p class="text-[11px] text-slate-500">1-sided or 2-sided</p>
+                  </div>
+                </div>
+                <span class="text-sm font-bold text-blue-700">&#8377;10 / page</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Upload one or more files, adjust the page count if needed, then pick Black &amp; White or Color on the next step.
+            </p>
+          </div>
+          <button type="button" id="to-step-2-btn" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center justify-center gap-2 transition" disabled>
+            <span>Continue to Options</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </aside>
+      </div>
+
+      <!-- STEP 2: Print Options -->
+      <div id="step-2" class="step-panel hidden grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-6">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Choose Print Options</h2>
+              <p class="text-sm text-slate-500 mt-0.5">Select color mode, sides, and number of copies.</p>
+            </div>
+            <button type="button" id="back-to-step-1-btn" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Edit Files
+            </button>
+          </div>
+
+          <!-- Color Mode -->
+          <div class="space-y-2.5">
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Print Color</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button type="button" data-color="bw" class="option-card color-btn selected text-left p-4 rounded-2xl border-2 border-slate-200 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                    <i data-lucide="contrast" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <p class="text-sm font-bold text-slate-900">Black &amp; White</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Crisp grayscale text &amp; docs</p>
+                  </div>
+                </div>
+                <span class="text-sm font-extrabold text-slate-900 shrink-0">&#8377;2<span class="text-[11px] font-medium text-slate-500">/pg</span></span>
+              </button>
+
+              <button type="button" data-color="color" class="option-card color-btn text-left p-4 rounded-2xl border-2 border-slate-200 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 via-blue-600 to-rose-500 text-white flex items-center justify-center shrink-0">
+                    <i data-lucide="palette" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <p class="text-sm font-bold text-slate-900">Color Print</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Photos, slides &amp; graphics</p>
+                  </div>
+                </div>
+                <span class="text-sm font-extrabold text-blue-700 shrink-0">&#8377;10<span class="text-[11px] font-medium text-slate-500">/pg</span></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sides -->
+          <div class="space-y-2.5">
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Print Sides</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button type="button" data-sides="single" class="option-card sides-btn selected text-left p-4 rounded-2xl border-2 border-slate-200 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                  <i data-lucide="file" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <p class="text-sm font-bold text-slate-900">1-Sided (Single Side)</p>
+                  <p class="text-xs text-slate-500 mt-0.5">1 printed page per sheet</p>
+                </div>
+              </button>
+
+              <button type="button" data-sides="double" class="option-card sides-btn text-left p-4 rounded-2xl border-2 border-slate-200 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                  <i data-lucide="book-open" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <p class="text-sm font-bold text-slate-900">2-Sided (Front &amp; Back)</p>
+                  <p class="text-xs text-slate-500 mt-0.5">Saves paper (2 pages per sheet)</p>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Copies -->
+          <div class="space-y-2.5">
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Number of Copies</label>
+            <div class="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div>
+                <p class="text-sm font-semibold text-slate-900">Copies per document</p>
+                <p class="text-xs text-slate-500">How many complete sets do you want?</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="copies-minus" class="w-9 h-9 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold hover:bg-slate-100 flex items-center justify-center" aria-label="Decrease copies">-</button>
+                <span id="copies-value" class="w-10 text-center text-base font-bold text-slate-900">1</span>
+                <button type="button" id="copies-plus" class="w-9 h-9 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold hover:bg-slate-100 flex items-center justify-center" aria-label="Increase copies">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Order Summary -->
+        <aside class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-5 h-fit">
+          <div class="space-y-4">
+            <h3 class="text-sm font-bold text-slate-900">Payment Summary</h3>
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between text-slate-600">
+                <span>Files uploaded</span>
+                <span id="summary-files" class="font-semibold text-slate-900">0</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Pages per copy</span>
+                <span id="summary-pages-per-copy" class="font-semibold text-slate-900">0</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Copies</span>
+                <span id="summary-copies" class="font-semibold text-slate-900">1</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Total printed pages</span>
+                <span id="summary-total-pages" class="font-semibold text-slate-900">0</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Print type</span>
+                <span id="summary-mode" class="font-semibold text-slate-900">B&amp;W (&#8377;2/pg)</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Sides</span>
+                <span id="summary-sides" class="font-semibold text-slate-900">1-Sided</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Paper sheets needed</span>
+                <span id="summary-sheets" class="font-semibold text-slate-900">0</span>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-200 flex items-baseline justify-between">
+              <span class="text-sm font-bold text-slate-900">Total Amount</span>
+              <span id="summary-total-amount" class="text-2xl font-extrabold text-blue-600">&#8377;0</span>
+            </div>
+          </div>
+
+          <button type="button" id="to-step-3-btn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition shadow-sm">
+            <i data-lucide="indian-rupee" class="w-4 h-4"></i>
+            <span>Proceed to UPI Payment</span>
+          </button>
+        </aside>
+      </div>
+
+      <!-- STEP 3: UPI Payment -->
+      <div id="step-3" class="step-panel hidden max-w-2xl mx-auto">
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Pay via UPI to Start Printing</h2>
+              <p class="text-sm text-slate-500 mt-0.5">Scan the QR code with GPay, PhonePe, Paytm, or any UPI app.</p>
+            </div>
+            <button type="button" id="back-to-step-2-btn" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              Back
+            </button>
+          </div>
+
+          <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-semibold text-emerald-800 uppercase tracking-wide">Amount Payable</p>
+              <p id="pay-amount-display" class="text-3xl font-extrabold text-emerald-700">&#8377;0</p>
+            </div>
+            <div class="text-right text-xs text-emerald-900 space-y-0.5">
+              <p id="pay-order-id" class="font-bold">Order #QP-1001</p>
+              <p id="pay-summary-line">0 pages &bull; B&amp;W &bull; 1-Sided</p>
+              <p class="text-emerald-700">UPI ID: <span id="pay-upi-id" class="font-semibold">quickprint@upi</span></p>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-center justify-center py-4 bg-slate-50 rounded-2xl border border-slate-200 gap-3">
+            <div id="upi-qr-container" class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200"></div>
+            <p class="text-xs font-medium text-slate-600">Scan with any UPI app to pay exact amount</p>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <a id="upi-deep-link" href="upi://pay" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                <span>Open UPI App</span>
+              </a>
+              <button type="button" id="copy-upi-btn" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Copy UPI ID</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="server-status-banner" class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 flex items-start gap-2">
+            <i data-lucide="server" class="w-4 h-4 shrink-0 mt-0.5 text-blue-600"></i>
+            <p id="server-status-text">
+              Connected flow ready: tapping the button below uploads your files to <strong>/api/create-order</strong>, opens <strong>Razorpay UPI Checkout</strong> (or prints directly when <code>DEMO_MODE=true</code>), and verifies the payment before printing.
+            </p>
+          </div>
+
+          <div class="space-y-2.5">
+            <button type="button" id="pay-and-print-btn" class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-bold text-sm flex items-center justify-center gap-2 transition shadow-sm">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span id="pay-and-print-label">Pay via Razorpay &amp; Print Now</span>
+            </button>
+            <button type="button" id="confirm-payment-btn" class="w-full py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center gap-2 transition">
+              <i data-lucide="play-circle" class="w-4 h-4"></i>
+              <span>Run Preview Simulation (No Printer / Offline Test)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4: Printing Status -->
+      <div id="step-4" class="step-panel hidden max-w-xl mx-auto">
+        <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center space-y-6">
+          <div class="relative w-28 h-28 mx-auto flex items-center justify-center">
+            <div id="printer-anim-box" class="w-24 h-24 rounded-3xl bg-blue-50 border-2 border-blue-200 flex flex-col items-center justify-center overflow-hidden relative">
+              <i id="printer-status-icon" data-lucide="printer" class="w-10 h-10 text-blue-600 z-10"></i>
+              <div id="printing-paper" class="paper-printing w-10 h-6 bg-white border border-blue-300 rounded-sm absolute bottom-2 shadow-sm"></div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <span id="status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">
+              Sending to Wi-Fi Printer...
+            </span>
+            <h2 id="status-title" class="text-xl font-extrabold text-slate-900">Payment Successful!</h2>
+            <p id="status-subtitle" class="text-sm text-slate-500">Connecting to your Wi-Fi printer and queuing your files.</p>
+          </div>
+
+          <div class="space-y-2">
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+              <div id="print-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 15%"></div>
+            </div>
+            <div class="flex justify-between text-xs font-medium text-slate-500">
+              <span id="progress-label">Preparing pages...</span>
+              <span id="progress-pct">15%</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 rounded-2xl border border-slate-200 p-4 text-left text-xs space-y-2">
+            <div class="flex justify-between">
+              <span class="text-slate-500">Transaction Ref</span>
+              <span id="receipt-txn" class="font-bold text-slate-900">UPI-000000</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Amount Paid</span>
+              <span id="receipt-amount" class="font-bold text-emerald-700">&#8377;0</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Job Details</span>
+              <span id="receipt-job" class="font-semibold text-slate-900">-</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Printer</span>
+              <span id="receipt-printer" class="font-semibold text-slate-900">Wi-Fi Printer</span>
+            </div>
+          </div>
+
+          <div id="print-done-actions" class="hidden flex flex-col sm:flex-row gap-2.5 justify-center pt-1">
+            <button type="button" id="print-another-btn" class="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Print Another File</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: STATION QR CODE GENERATOR -->
+    <section id="tab-qr" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Customer "Scan to Print" QR Code</h2>
+          <p class="text-sm text-slate-500 mt-1">
+            Paste your live website URL (or local Wi-Fi server link) below. Print this QR poster and stick it next to your Wi-Fi printer so customers can scan and open your printing website immediately.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <label for="station-url-input" class="text-xs font-bold uppercase tracking-wider text-slate-500">Website URL for QR Code</label>
+          <input id="station-url-input" type="url" value="https://quickprint-wifi.netlify.app" placeholder="https://your-site.com or http://192.168.1.25:8000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-xs text-slate-500">
+            After you host this HTML file online (e.g., Netlify, Vercel, or GitHub Pages) or run it on your PC on the same Wi-Fi, paste that exact link here to update the QR code.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <label for="station-note-input" class="text-xs font-bold uppercase tracking-wider text-slate-500">Poster Subtitle</label>
+          <input id="station-note-input" type="text" value="Scan to upload PDF/JPG, pay via UPI &amp; print instantly" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div class="flex flex-wrap gap-2.5 pt-1">
+          <button type="button" id="print-poster-btn" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2 transition">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span>Print QR Poster</span>
+          </button>
+          <button type="button" id="copy-url-btn" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-sm font-semibold flex items-center gap-2 transition">
+            <i data-lucide="copy" class="w-4 h-4"></i>
+            <span>Copy Link</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Printable Poster Card -->
+      <div id="poster-printable" class="bg-white rounded-3xl border-2 border-slate-900 p-8 shadow-sm text-center space-y-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">
+          <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+          <span>Self-Service Wi-Fi Print Station</span>
+        </div>
+
+        <div>
+          <h3 id="poster-shop-name" class="text-2xl font-extrabold text-slate-900">QuickPrint Wi-Fi</h3>
+          <p id="poster-subtitle" class="text-sm text-slate-600 mt-1">Scan to upload PDF/JPG, pay via UPI &amp; print instantly</p>
+        </div>
+
+        <div class="flex justify-center">
+          <div id="station-qr-container" class="p-4 bg-white rounded-2xl border-2 border-slate-200 inline-block shadow-sm"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 max-w-xs mx-auto">
+          <div class="rounded-xl bg-slate-900 text-white py-2.5 px-3">
+            <p class="text-[11px] opacity-80">Black &amp; White</p>
+            <p class="text-lg font-extrabold">&#8377;2 / page</p>
+          </div>
+          <div class="rounded-xl bg-blue-600 text-white py-2.5 px-3">
+            <p class="text-[11px] opacity-85">Color Print</p>
+            <p class="text-lg font-extrabold">&#8377;10 / page</p>
+          </div>
+        </div>
+
+        <p id="poster-url-display" class="text-xs font-mono text-slate-500 break-all">https://quickprint-wifi.netlify.app</p>
+      </div>
+    </section>
+
+    <!-- TAB 3: SHOP & PRINTER SETUP -->
+    <section id="tab-setup" class="hidden max-w-3xl mx-auto space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Shop &amp; UPI Settings</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Customize your shop name, UPI ID, and Wi-Fi printer label.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label for="setting-shop-name" class="text-xs font-bold text-slate-600">Shop / Kiosk Name</label>
+            <input id="setting-shop-name" type="text" value="QuickPrint Wi-Fi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="setting-upi-id" class="text-xs font-bold text-slate-600">Your Merchant UPI ID</label>
+            <input id="setting-upi-id" type="text" value="quickprint@upi" placeholder="yourname@okaxis" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="space-y-1.5 sm:col-span-2">
+            <label for="setting-printer-name" class="text-xs font-bold text-slate-600">Wi-Fi Printer Name / Label</label>
+            <input id="setting-printer-name" type="text" value="HPB84BD9 (HP DeskJet 4530 series)" placeholder="e.g. HPB84BD9 (HP DeskJet 4530 series)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button type="button" data-printer-preset="HPB84BD9 (HP DeskJet 4530 series)" class="printer-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">HPB84BD9 (Auto 2-Sided)</button>
+              <button type="button" data-printer-preset="EPSON876450 (L3150 Series)" class="printer-preset-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700">EPSON876450 (L3150)</button>
+            </div>
+          </div>
+          <div class="space-y-1.5 sm:col-span-2">
+            <label for="setting-api-url" class="text-xs font-bold text-slate-600">Print Server URL (optional)</label>
+            <input id="setting-api-url" type="url" value="" placeholder="Leave blank when served directly by print_server.py (or paste https://...trycloudflare.com)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <p class="text-[11px] text-slate-500">Uses <code>/api/create-order</code> and <code>/api/verify-and-print</code> on this URL.</p>
+          </div>
+        </div>
+
+        <button type="button" id="save-settings-btn" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+          Save Settings
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+        <h3 class="text-base font-bold text-slate-900">How to Connect Your Real Wi-Fi Printer &amp; Auto-Payment</h3>
+        <div class="space-y-3 text-sm text-slate-600">
+          <div class="flex gap-3">
+            <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+            <p><strong class="text-slate-900">Host this website on a URL:</strong> Upload this HTML file to Netlify Drop, Vercel, or GitHub Pages—or serve it from your PC connected to the same Wi-Fi network as your printer.</p>
+          </div>
+          <div class="flex gap-3">
+            <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+            <p><strong class="text-slate-900">Generate &amp; stick the QR code:</strong> Open the <strong>Station QR</strong> tab, paste your real URL, and print the poster next to your printer so customers scan straight into the site.</p>
+          </div>
+          <div class="flex gap-3">
+            <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+            <p><strong class="text-slate-900">Auto-verify UPI &amp; print via backend:</strong> A browser page alone cannot silently trigger a Wi-Fi printer or confirm bank transfers. To automate printing after payment, connect a small server (e.g., Python/Node.js) that receives a Razorpay/Cashfree/PhonePe webhook and sends the PDF to your Wi-Fi printer using CUPS (<code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs">lp</code> command) or Windows <code class="bg-slate-100 px-1.5 py-0.5 rounded text-xs">print</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: TABLET KIOSK DISPLAY (LENOVO TAB M10) -->
+    <section id="tab-kiosk" class="hidden space-y-4">
+      <div class="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-800 w-full max-w-5xl mx-auto">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-800">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-blue-600 flex items-center justify-center shrink-0">
+              <i data-lucide="printer" class="w-6 h-6 text-white"></i>
+            </div>
+            <div>
+              <h2 id="kiosk-shop-name" class="text-xl sm:text-2xl font-extrabold tracking-tight">QuickPrint Wi-Fi</h2>
+              <p class="text-xs sm:text-sm text-slate-400 flex items-center gap-2">
+                <span id="kiosk-live-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>
+                <span id="kiosk-printer-label">HPB84BD9 (HP DeskJet 4530 series)</span>
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="kiosk-refresh-btn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Refresh</span>
+            </button>
+            <button type="button" id="kiosk-fullscreen-btn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+              <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
+              <span>Full Screen</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-6 pt-6 items-center">
+          <!-- Left: Big Scan to Print QR -->
+          <div class="md:col-span-5 bg-white text-slate-900 rounded-3xl p-6 text-center space-y-4 shadow-lg">
+            <p class="text-xs font-bold uppercase tracking-widest text-blue-600">Scan to Print</p>
+            <div id="kiosk-qr-container" class="flex justify-center p-2 bg-white rounded-2xl border border-slate-200"></div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="rounded-xl bg-slate-900 text-white py-2 px-2.5">
+                <p class="text-[10px] uppercase tracking-wide opacity-75">B&amp;W</p>
+                <p class="text-base font-extrabold">&#8377;2 / pg</p>
+              </div>
+              <div class="rounded-xl bg-blue-600 text-white py-2 px-2.5">
+                <p class="text-[10px] uppercase tracking-wide opacity-85">Color</p>
+                <p class="text-base font-extrabold">&#8377;10 / pg</p>
+              </div>
+            </div>
+            <p id="kiosk-url-caption" class="text-[11px] font-mono text-slate-500 break-all">https://quickprint-wifi.netlify.app</p>
+          </div>
+
+          <!-- Right: Live Status & Quick Steps -->
+          <div class="md:col-span-7 space-y-5">
+            <div id="kiosk-status-card" class="rounded-3xl bg-slate-800/90 border border-slate-700 p-6 space-y-2.5">
+              <span id="kiosk-status-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">
+                Ready to Print
+              </span>
+              <h3 id="kiosk-status-heading" class="text-2xl sm:text-3xl font-extrabold text-white">Scan QR with your phone to start</h3>
+              <p id="kiosk-status-detail" class="text-sm text-slate-300">Upload PDF, JPG, or PNG &bull; Choose B&amp;W or Color &bull; 1-Sided or Auto 2-Sided &bull; Pay via UPI.</p>
+              <p id="kiosk-queue-line" class="text-xs text-slate-400 pt-1">Queue: 0 waiting &bull; Auto-refreshing when connected to server</p>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+              <div class="rounded-2xl bg-slate-800/60 border border-slate-700/80 p-3">
+                <p class="text-lg font-extrabold text-blue-400">1</p>
+                <p class="text-[11px] text-slate-200 font-semibold mt-0.5">Scan QR</p>
+              </div>
+              <div class="rounded-2xl bg-slate-800/60 border border-slate-700/80 p-3">
+                <p class="text-lg font-extrabold text-blue-400">2</p>
+                <p class="text-[11px] text-slate-200 font-semibold mt-0.5">Upload File</p>
+              </div>
+              <div class="rounded-2xl bg-slate-800/60 border border-slate-700/80 p-3">
+                <p class="text-lg font-extrabold text-blue-400">3</p>
+                <p class="text-[11px] text-slate-200 font-semibold mt-0.5">Pay via UPI</p>
+              </div>
+              <div class="rounded-2xl bg-slate-800/60 border border-slate-700/80 p-3">
+                <p class="text-lg font-extrabold text-emerald-400">4</p>
+                <p class="text-[11px] text-slate-200 font-semibold mt-0.5">Collect Print</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
+    <span id="footer-shop">QuickPrint Wi-Fi</span> &bull; &#8377;2 Black &amp; White &bull; &#8377;10 Color &bull; Pay via UPI &amp; Collect Your Print
+  </footer>
+
+  <!-- Toast Container -->
+  <div id="toast-root" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    const PRICE_BW = 2;
+    const PRICE_COLOR = 10;
+
+    const state = {
+      activeTab: 'print',
+      step: 1,
+      files: [], // { id, name, size, type, pages, isPdf }
+      colorMode: 'bw', // 'bw' | 'color'
+      sides: 'single', // 'single' | 'double'
+      copies: 1,
+      orderId: 'QP-' + Math.floor(1000 + Math.random() * 9000),
+      shopName: 'QuickPrint Wi-Fi',
+      upiId: 'quickprint@upi',
+      printerName: 'HPB84BD9 (HP DeskJet 4530 series)',
+      apiBaseUrl: '',
+      stationUrl: 'https://quickprint-wifi.netlify.app',
+      stationSubtitle: 'Scan to upload PDF/JPG, pay via UPI & print instantly',
+      printTimer: null,
+      kioskPollTimer: null
+    };
+
+    try {
+      const saved = localStorage.getItem('quickprint_settings_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.shopName) state.shopName = parsed.shopName;
+        if (parsed.upiId) state.upiId = parsed.upiId;
+        if (parsed.printerName) state.printerName = parsed.printerName;
+        if (typeof parsed.apiBaseUrl === 'string') state.apiBaseUrl = parsed.apiBaseUrl;
+        if (parsed.stationUrl) state.stationUrl = parsed.stationUrl;
+        if (parsed.stationSubtitle) state.stationSubtitle = parsed.stationSubtitle;
+      }
+    } catch (e) {}
+
+    function persistSettings() {
+      try {
+        localStorage.setItem('quickprint_settings_v1', JSON.stringify({
+          shopName: state.shopName,
+          upiId: state.upiId,
+          printerName: state.printerName,
+          apiBaseUrl: state.apiBaseUrl,
+          stationUrl: state.stationUrl,
+          stationSubtitle: state.stationSubtitle
+        }));
+      } catch (e) {}
+    }
+
+    function showToast(msg, tone = 'dark') {
+      const root = document.getElementById('toast-root');
+      const el = document.createElement('div');
+      const bg = tone === 'success' ? 'bg-emerald-600' : tone === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+      el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl text-white text-xs font-semibold shadow-lg ${bg}`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    function copyText(text, label) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(`${label} copied!`, 'success')).catch(() => fallbackCopy(text, label));
+      } else {
+        fallbackCopy(text, label);
+      }
+    }
+
+    function fallbackCopy(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`${label} copied!`, 'success');
+      } catch (e) {
+        showToast('Copy failed. Please copy manually.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return '0 KB';
+      if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    async function estimatePdfPages(file) {
+      try {
+        const buf = await file.arrayBuffer();
+        const text = new TextDecoder('latin1').decode(buf);
+        const matches = text.match(/\/Type\s*\/Page[^s]/g);
+        if (matches && matches.length > 0) return matches.length;
+      } catch (e) {}
+      return 1;
+    }
+
+    function calcTotals() {
+      const pagesPerCopy = state.files.reduce((sum, f) => sum + (parseInt(f.pages, 10) || 1), 0);
+      const totalPages = pagesPerCopy * state.copies;
+      const rate = state.colorMode === 'color' ? PRICE_COLOR : PRICE_BW;
+      const amount = totalPages * rate;
+      const sheetsPerCopy = state.sides === 'double' ? Math.ceil(pagesPerCopy / 2) : pagesPerCopy;
+      const totalSheets = sheetsPerCopy * state.copies;
+      return { pagesPerCopy, totalPages, rate, amount, totalSheets };
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function renderSettings() {
+      document.getElementById('header-shop-name').textContent = state.shopName;
+      document.getElementById('kiosk-shop-name').textContent = state.shopName;
+      document.getElementById('kiosk-printer-label').textContent = state.printerName;
+      document.getElementById('header-printer-name').textContent = state.printerName;
+      document.getElementById('poster-shop-name').textContent = state.shopName;
+      document.getElementById('footer-shop').textContent = state.shopName;
+      document.getElementById('setting-shop-name').value = state.shopName;
+      document.getElementById('setting-upi-id').value = state.upiId;
+      document.getElementById('setting-printer-name').value = state.printerName;
+      document.getElementById('setting-api-url').value = state.apiBaseUrl || '';
+      document.getElementById('station-url-input').value = state.stationUrl;
+      document.getElementById('station-note-input').value = state.stationSubtitle;
+      document.getElementById('poster-subtitle').textContent = state.stationSubtitle;
+      document.getElementById('poster-url-display').textContent = state.stationUrl;
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ['print', 'qr', 'setup', 'kiosk'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('tab-active', active);
+        btn.classList.toggle('tab-inactive', !active);
+      });
+      if (tab === 'qr') renderStationQR();
+      if (tab === 'kiosk') {
+        renderKioskScreen();
+        startKioskPolling();
+      } else {
+        stopKioskPolling();
+      }
+    }
+
+    function setStep(stepNum) {
+      if (state.printTimer && stepNum !== 4) {
+        clearInterval(state.printTimer);
+        state.printTimer = null;
+      }
+      state.step = stepNum;
+      [1, 2, 3, 4].forEach(n => {
+        document.getElementById(`step-${n}`).classList.toggle('hidden', n !== stepNum);
+      });
+      document.querySelectorAll('.step-pill').forEach(pill => {
+        const n = parseInt(pill.dataset.step, 10);
+        const numEl = pill.querySelector('.step-num');
+        const labelEl = pill.querySelector('span:last-child');
+        if (n < stepNum) {
+          numEl.className = 'step-num w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center';
+          labelEl.className = 'text-[11px] sm:text-xs font-semibold text-emerald-700';
+        } else if (n === stepNum) {
+          numEl.className = 'step-num w-7 h-7 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center';
+          labelEl.className = 'text-[11px] sm:text-xs font-semibold text-blue-700';
+        } else {
+          numEl.className = 'step-num w-7 h-7 rounded-full bg-slate-200 text-slate-600 text-xs font-bold flex items-center justify-center';
+          labelEl.className = 'text-[11px] sm:text-xs font-medium text-slate-500';
+        }
+      });
+
+      if (stepNum === 2) renderSummary();
+      if (stepNum === 3) renderPaymentStep();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderFileList() {
+      const wrap = document.getElementById('file-list-wrapper');
+      const list = document.getElementById('file-list');
+      const count = document.getElementById('file-count');
+      const nextBtn = document.getElementById('to-step-2-btn');
+
+      count.textContent = state.files.length;
+      wrap.classList.toggle('hidden', state.files.length === 0);
+      nextBtn.disabled = state.files.length === 0;
+
+      list.innerHTML = state.files.map(f => {
+        const isImg = f.type.startsWith('image/');
+        const icon = isImg ? 'image' : 'file-text';
+        return `
+          <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <div class="w-9 h-9 rounded-lg ${isImg ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'} flex items-center justify-center shrink-0">
+                <i data-lucide="${icon}" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(f.name)}</p>
+                <p class="text-xs text-slate-500">${formatBytes(f.size)}${f.isPdf ? ' • PDF' : ''}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <label class="text-xs font-medium text-slate-600" for="pg-${f.id}">Pages:</label>
+              <input id="pg-${f.id}" type="number" min="1" max="500" value="${f.pages}" data-file-id="${f.id}" class="page-count-input w-16 px-2 py-1 rounded-lg border border-slate-300 text-xs font-bold text-center bg-white" />
+              <button type="button" data-remove-id="${f.id}" class="remove-file-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" aria-label="Remove file">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      if (window.lucide) lucide.createIcons();
+
+      document.querySelectorAll('.page-count-input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const val = Math.max(1, parseInt(inp.value, 10) || 1);
+          inp.value = val;
+          const target = state.files.find(x => x.id === inp.dataset.fileId);
+          if (target) target.pages = val;
+          renderSummary();
+        });
+      });
+
+      document.querySelectorAll('.remove-file-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.files = state.files.filter(x => x.id !== btn.dataset.removeId);
+          renderFileList();
+          renderSummary();
+        });
+      });
+    }
+
+    async function handleFiles(fileList) {
+      if (!fileList || !fileList.length) return;
+      for (const file of Array.from(fileList)) {
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        const pages = isPdf ? await estimatePdfPages(file) : 1;
+        state.files.push({
+          id: 'f_' + Math.random().toString(36).slice(2, 9),
+          name: file.name,
+          size: file.size,
+          type: file.type || '',
+          pages,
+          isPdf,
+          rawFile: file
+        });
+      }
+      renderFileList();
+      renderSummary();
+      showToast(`${fileList.length} file(s) added`, 'success');
+    }
+
+    function renderSummary() {
+      const t = calcTotals();
+      document.getElementById('summary-files').textContent = state.files.length;
+      document.getElementById('summary-pages-per-copy').textContent = t.pagesPerCopy;
+      document.getElementById('summary-copies').textContent = state.copies;
+      document.getElementById('summary-total-pages').textContent = t.totalPages;
+      document.getElementById('summary-mode').textContent = state.colorMode === 'color' ? 'Color (₹10/pg)' : 'B&W (₹2/pg)';
+      document.getElementById('summary-sides').textContent = state.sides === 'double' ? '2-Sided' : '1-Sided';
+      document.getElementById('summary-sheets').textContent = t.totalSheets;
+      document.getElementById('summary-total-amount').textContent = `₹${t.amount}`;
+      document.getElementById('copies-value').textContent = state.copies;
+    }
+
+    let upiQrInstance = null;
+    function renderPaymentStep() {
+      const t = calcTotals();
+      state.orderId = 'QP-' + Math.floor(1000 + Math.random() * 9000);
+      const modeLabel = state.colorMode === 'color' ? 'Color' : 'B&W';
+      const sidesLabel = state.sides === 'double' ? '2-Sided' : '1-Sided';
+
+      document.getElementById('pay-amount-display').textContent = `₹${t.amount}`;
+      document.getElementById('pay-order-id').textContent = `Order #${state.orderId}`;
+      document.getElementById('pay-summary-line').textContent = `${t.totalPages} page(s) • ${modeLabel} • ${sidesLabel}`;
+      document.getElementById('pay-upi-id').textContent = state.upiId;
+
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(state.upiId)}&pn=${encodeURIComponent(state.shopName)}&am=${encodeURIComponent(t.amount.toFixed(2))}&cu=INR&tn=${encodeURIComponent('Print Order ' + state.orderId)}`;
+      document.getElementById('upi-deep-link').href = upiUrl;
+
+      const box = document.getElementById('upi-qr-container');
+      box.innerHTML = '';
+      if (window.QRCode) {
+        upiQrInstance = new QRCode(box, {
+          text: upiUrl,
+          width: 196,
+          height: 196,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      }
+    }
+
+    function getApiBase() {
+      return (state.apiBaseUrl || '').trim().replace(/\/+$/, '');
+    }
+
+    function setServerBanner(tone, htmlText) {
+      const box = document.getElementById('server-status-banner');
+      const txt = document.getElementById('server-status-text');
+      const styles = {
+        info: 'bg-blue-50 border-blue-200 text-blue-900',
+        success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+        warn: 'bg-amber-50 border-amber-200 text-amber-900',
+        error: 'bg-rose-50 border-rose-200 text-rose-900'
+      };
+      box.className = `border rounded-xl p-3 text-xs flex items-start gap-2 ${styles[tone] || styles.info}`;
+      txt.innerHTML = htmlText;
+    }
+
+    function showRealPrintResult(txnRef, printerUsed, amountInr) {
+      const t = calcTotals();
+      const modeLabel = state.colorMode === 'color' ? 'Color' : 'B&W';
+      const sidesLabel = state.sides === 'double' ? '2-Sided' : '1-Sided';
+
+      document.getElementById('receipt-txn').textContent = txnRef;
+      document.getElementById('receipt-amount').textContent = `₹${amountInr ?? t.amount}`;
+      document.getElementById('receipt-job').textContent = `${t.totalPages} pg • ${modeLabel} • ${sidesLabel}`;
+      document.getElementById('receipt-printer').textContent = printerUsed || state.printerName;
+
+      const bar = document.getElementById('print-progress-bar');
+      const pctEl = document.getElementById('progress-pct');
+      const lblEl = document.getElementById('progress-label');
+      const badge = document.getElementById('status-badge');
+      const title = document.getElementById('status-title');
+      const sub = document.getElementById('status-subtitle');
+      const paper = document.getElementById('printing-paper');
+      const doneActions = document.getElementById('print-done-actions');
+      const animBox = document.getElementById('printer-anim-box');
+      const icon = document.getElementById('printer-status-icon');
+
+      if (state.printTimer) {
+        clearInterval(state.printTimer);
+        state.printTimer = null;
+      }
+
+      setStep(4);
+      bar.style.width = '100%';
+      bar.className = 'h-full bg-emerald-600 rounded-full transition-all duration-300';
+      pctEl.textContent = '100%';
+      badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold';
+      badge.textContent = 'Sent to Printer';
+      title.textContent = 'Payment Verified & Print Started!';
+      sub.textContent = `Your job has been sent to ${printerUsed || state.printerName}. Please collect your copies from the output tray.`;
+      lblEl.textContent = `Printed ${t.totalPages} page(s) (${modeLabel}, ${sidesLabel}).`;
+      paper.classList.add('hidden');
+      animBox.className = 'w-24 h-24 rounded-3xl bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center';
+      icon.setAttribute('data-lucide', 'check-circle-2');
+      icon.className = 'w-11 h-11 text-emerald-600';
+      doneActions.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function verifyAndTriggerPrint(payload, amountFallback) {
+      const base = getApiBase();
+      const res = await fetch(`${base}/api/verify-and-print`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(result.error || `Server error (${res.status}) while starting print job.`);
+      }
+      const ref = payload.razorpay_payment_id || `DEMO-${payload.job_id}`;
+      showRealPrintResult(ref, result.printer || state.printerName, result.amount_inr ?? amountFallback);
+      showToast('Print job sent to your Wi-Fi printer!', 'success');
+    }
+
+    async function handlePayAndPrint() {
+      const btn = document.getElementById('pay-and-print-btn');
+      const label = document.getElementById('pay-and-print-label');
+      const base = getApiBase();
+
+      if (!state.files.length) {
+        showToast('Please upload at least one file first.', 'error');
+        return;
+      }
+
+      const t = calcTotals();
+      const formData = new FormData();
+      state.files.forEach(f => {
+        if (f.rawFile) formData.append('files', f.rawFile, f.name);
+      });
+      formData.append('color', state.colorMode);
+      formData.append('sides', state.sides);
+      formData.append('copies', String(state.copies));
+      formData.append('pages', String(t.pagesPerCopy));
+
+      btn.disabled = true;
+      label.textContent = 'Uploading files & creating order...';
+      setServerBanner('info', 'Uploading your files to <strong>/api/create-order</strong>...');
+
+      try {
+        const res = await fetch(`${base}/api/create-order`, {
+          method: 'POST',
+          body: formData
+        });
+        const order = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(order.error || `Server returned ${res.status}`);
+        }
+
+        // DEMO_MODE=true on print_server.py -> skip Razorpay and print directly
+        if (order.demo) {
+          label.textContent = 'DEMO_MODE: Sending to printer...';
+          setServerBanner('warn', 'Server is running in <strong>DEMO_MODE=true</strong>. Triggering test print directly via <strong>/api/verify-and-print</strong>...');
+          await verifyAndTriggerPrint({ job_id: order.job_id }, order.amount_inr);
+          return;
+        }
+
+        // Live Razorpay Checkout flow
+        if (typeof window.Razorpay !== 'function') {
+          throw new Error('Razorpay Checkout SDK failed to load. Check internet connection.');
+        }
+
+        label.textContent = 'Opening Razorpay UPI Checkout...';
+        setServerBanner('info', 'Complete your UPI payment in the Razorpay window to start printing automatically.');
+
+        const rzp = new window.Razorpay({
+          key: order.razorpay_key_id,
+          amount: order.amount_paise,
+          currency: 'INR',
+          name: state.shopName,
+          description: `${t.totalPages} page(s) • ${state.colorMode === 'color' ? 'Color' : 'B&W'} • ${state.sides === 'double' ? '2-Sided' : '1-Sided'}`,
+          order_id: order.razorpay_order_id,
+          theme: { color: '#2563eb' },
+          handler: async (resp) => {
+            try {
+              setServerBanner('info', 'Payment received! Verifying signature and starting print...');
+              await verifyAndTriggerPrint({
+                job_id: order.job_id,
+                razorpay_order_id: resp.razorpay_order_id,
+                razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature
+              }, t.amount);
+            } catch (err) {
+              setServerBanner('error', `Payment succeeded, but printing failed: <strong>${escapeHtml(err.message)}</strong>`);
+              showToast(err.message, 'error');
+            } finally {
+              btn.disabled = false;
+              label.textContent = 'Pay via Razorpay & Print Now';
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              btn.disabled = false;
+              label.textContent = 'Pay via Razorpay & Print Now';
+              setServerBanner('warn', 'Payment cancelled. Tap <strong>Pay via Razorpay &amp; Print Now</strong> to try again.');
+            }
+          }
+        });
+        rzp.open();
+      } catch (err) {
+        setServerBanner('warn', `Could not reach <strong>${escapeHtml(base || 'this origin')}/api/create-order</strong>. Make sure <code>print_server.py</code> is running and check the Print Server URL in <strong>Setup</strong>, or tap <strong>Run Preview Simulation</strong> below to test the UI.`);
+        showToast('Print server not reachable — check Setup or run simulation.', 'error');
+        btn.disabled = false;
+        label.textContent = 'Pay via Razorpay & Print Now';
+      }
+    }
+
+    function startPrintSimulation() {
+      const t = calcTotals();
+      const modeLabel = state.colorMode === 'color' ? 'Color' : 'B&W';
+      const sidesLabel = state.sides === 'double' ? '2-Sided' : '1-Sided';
+      const txn = 'UPI-' + Date.now().toString().slice(-6);
+
+      document.getElementById('receipt-txn').textContent = txn;
+      document.getElementById('receipt-amount').textContent = `₹${t.amount}`;
+      document.getElementById('receipt-job').textContent = `${t.totalPages} pg • ${modeLabel} • ${sidesLabel}`;
+      document.getElementById('receipt-printer').textContent = state.printerName;
+
+      const bar = document.getElementById('print-progress-bar');
+      const pctEl = document.getElementById('progress-pct');
+      const lblEl = document.getElementById('progress-label');
+      const badge = document.getElementById('status-badge');
+      const title = document.getElementById('status-title');
+      const sub = document.getElementById('status-subtitle');
+      const paper = document.getElementById('printing-paper');
+      const doneActions = document.getElementById('print-done-actions');
+      const animBox = document.getElementById('printer-anim-box');
+      const icon = document.getElementById('printer-status-icon');
+
+      doneActions.classList.add('hidden');
+      paper.classList.remove('hidden');
+      animBox.className = 'w-24 h-24 rounded-3xl bg-blue-50 border-2 border-blue-200 flex flex-col items-center justify-center overflow-hidden relative';
+      icon.setAttribute('data-lucide', 'printer');
+      icon.className = 'w-10 h-10 text-blue-600 z-10';
+      if (window.lucide) lucide.createIcons();
+
+      setStep(4);
+
+      let pct = 10;
+      bar.style.width = pct + '%';
+      bar.className = 'h-full bg-blue-600 rounded-full transition-all duration-300';
+      pctEl.textContent = pct + '%';
+      badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-xs font-bold';
+      badge.textContent = 'Connecting to Wi-Fi Printer...';
+      title.textContent = 'Payment Successful!';
+      sub.textContent = 'Sending your document securely to the Wi-Fi printer.';
+      lblEl.textContent = 'Establishing Wi-Fi connection...';
+
+      if (state.printTimer) clearInterval(state.printTimer);
+      state.printTimer = setInterval(() => {
+        pct = Math.min(100, pct + 18);
+        bar.style.width = pct + '%';
+        pctEl.textContent = pct + '%';
+
+        if (pct < 50) {
+          badge.textContent = 'Sending Print Job...';
+          lblEl.textContent = `Uploading ${state.files.length} file(s) to printer queue...`;
+        } else if (pct < 100) {
+          const curPage = Math.min(t.totalPages, Math.max(1, Math.round((pct / 100) * t.totalPages)));
+          badge.textContent = `Printing Page ${curPage} of ${t.totalPages}`;
+          title.textContent = 'Printing in Progress...';
+          sub.textContent = 'Please wait right beside the printer output tray.';
+          lblEl.textContent = `Printing ${modeLabel} (${sidesLabel})...`;
+        } else {
+          clearInterval(state.printTimer);
+          state.printTimer = null;
+          bar.className = 'h-full bg-emerald-600 rounded-full transition-all duration-300';
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold';
+          badge.textContent = 'Print Completed';
+          title.textContent = 'Your Copies Are Ready!';
+          sub.textContent = 'Please collect your printed pages from the output tray.';
+          lblEl.textContent = `Completed ${t.totalPages} printed page(s).`;
+          paper.classList.add('hidden');
+          animBox.className = 'w-24 h-24 rounded-3xl bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center';
+          icon.setAttribute('data-lucide', 'check-circle-2');
+          icon.className = 'w-11 h-11 text-emerald-600';
+          if (window.lucide) lucide.createIcons();
+          doneActions.classList.remove('hidden');
+        }
+      }, 650);
+    }
+
+    function renderKioskScreen() {
+      const url = state.stationUrl || 'https://quickprint-wifi.netlify.app';
+      document.getElementById('kiosk-shop-name').textContent = state.shopName;
+      document.getElementById('kiosk-printer-label').textContent = state.printerName;
+      document.getElementById('kiosk-url-caption').textContent = url;
+      const box = document.getElementById('kiosk-qr-container');
+      box.innerHTML = '';
+      if (window.QRCode) {
+        new QRCode(box, {
+          text: url,
+          width: 220,
+          height: 220,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      }
+    }
+
+    function applyKioskStatus(data) {
+      const pill = document.getElementById('kiosk-status-pill');
+      const heading = document.getElementById('kiosk-status-heading');
+      const detail = document.getElementById('kiosk-status-detail');
+      const queueLine = document.getElementById('kiosk-queue-line');
+      const dot = document.getElementById('kiosk-live-dot');
+
+      const st = data.status || 'idle';
+      const queued = Number(data.queued_count || 0);
+      queueLine.textContent = `Queue: ${queued} waiting • Last update: ${new Date().toLocaleTimeString()}`;
+
+      if (st === 'printing') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-blue-400 inline-block animate-pulse';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-bold';
+        pill.textContent = 'Printing Now';
+        heading.textContent = 'Your pages are printing...';
+        detail.textContent = data.message || 'Please wait right beside the output tray.';
+      } else if (st === 'completed') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold';
+        pill.textContent = 'Print Completed';
+        heading.textContent = 'Please collect your copy!';
+        detail.textContent = data.message || 'Next customer can scan the QR code now.';
+      } else if (st === 'error') {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 inline-block';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 text-xs font-bold';
+        pill.textContent = 'Printer Needs Attention';
+        heading.textContent = 'Temporary printer pause';
+        detail.textContent = data.message || 'Check paper/ink or contact kiosk support.';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold';
+        pill.textContent = 'Ready to Print';
+        heading.textContent = 'Scan QR with your phone to start';
+        detail.textContent = 'Upload PDF, JPG, or PNG • Choose B&W or Color • 1-Sided or Auto 2-Sided • Pay via UPI.';
+      }
+    }
+
+    async function pollKioskStatusOnce() {
+      const base = getApiBase();
+      const canAutoPoll = base.startsWith('https://') || (window.location.protocol.startsWith('http') && !window.location.hostname.includes('sandbox'));
+      if (!canAutoPoll && !base) return;
+      try {
+        const res = await fetch(`${base}/api/kiosk-status`);
+        if (res.ok) {
+          const data = await res.json();
+          applyKioskStatus(data);
+        }
+      } catch (e) {}
+    }
+
+    function startKioskPolling() {
+      stopKioskPolling();
+      pollKioskStatusOnce();
+      state.kioskPollTimer = setInterval(pollKioskStatusOnce, 3000);
+    }
+
+    function stopKioskPolling() {
+      if (state.kioskPollTimer) {
+        clearInterval(state.kioskPollTimer);
+        state.kioskPollTimer = null;
+      }
+    }
+
+    function renderStationQR() {
+      const url = (document.getElementById('station-url-input').value || '').trim() || 'https://quickprint-wifi.netlify.app';
+      const subtitle = (document.getElementById('station-note-input').value || '').trim() || 'Scan to upload PDF/JPG, pay via UPI & print instantly';
+      state.stationUrl = url;
+      state.stationSubtitle = subtitle;
+      document.getElementById('poster-url-display').textContent = url;
+      document.getElementById('poster-subtitle').textContent = subtitle;
+      const box = document.getElementById('station-qr-container');
+      box.innerHTML = '';
+      if (window.QRCode) {
+        new QRCode(box, {
+          text: url,
+          width: 220,
+          height: 220,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      }
+      persistSettings();
+    }
+
+    // Bind events
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+      fileInput.value = '';
+    });
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drop-active');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evt => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drop-active');
+      });
+    });
+    dropZone.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files));
+
+    document.getElementById('clear-files-btn').addEventListener('click', () => {
+      state.files = [];
+      renderFileList();
+      renderSummary();
+    });
+
+    document.getElementById('to-step-2-btn').addEventListener('click', () => setStep(2));
+    document.getElementById('back-to-step-1-btn').addEventListener('click', () => setStep(1));
+    document.getElementById('to-step-3-btn').addEventListener('click', () => setStep(3));
+    document.getElementById('back-to-step-2-btn').addEventListener('click', () => setStep(2));
+    document.getElementById('pay-and-print-btn').addEventListener('click', handlePayAndPrint);
+    document.getElementById('confirm-payment-btn').addEventListener('click', startPrintSimulation);
+
+    document.querySelectorAll('.printer-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('setting-printer-name').value = btn.dataset.printerPreset;
+        showToast('Printer selected — click Save Settings', 'success');
+      });
+    });
+
+    document.getElementById('print-another-btn').addEventListener('click', () => {
+      state.files = [];
+      state.copies = 1;
+      renderFileList();
+      renderSummary();
+      setStep(1);
+    });
+
+    document.querySelectorAll('.color-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.colorMode = btn.dataset.color;
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.toggle('selected', b.dataset.color === state.colorMode));
+        renderSummary();
+      });
+    });
+
+    document.querySelectorAll('.sides-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.sides = btn.dataset.sides;
+        document.querySelectorAll('.sides-btn').forEach(b => b.classList.toggle('selected', b.dataset.sides === state.sides));
+        renderSummary();
+      });
+    });
+
+    document.getElementById('copies-minus').addEventListener('click', () => {
+      state.copies = Math.max(1, state.copies - 1);
+      renderSummary();
+    });
+    document.getElementById('copies-plus').addEventListener('click', () => {
+      state.copies = Math.min(99, state.copies + 1);
+      renderSummary();
+    });
+
+    document.getElementById('copy-upi-btn').addEventListener('click', () => copyText(state.upiId, 'UPI ID'));
+    document.getElementById('copy-url-btn').addEventListener('click', () => copyText(state.stationUrl, 'Website link'));
+    document.getElementById('print-poster-btn').addEventListener('click', () => window.print());
+    document.getElementById('kiosk-refresh-btn').addEventListener('click', () => {
+      renderKioskScreen();
+      pollKioskStatusOnce();
+      showToast('Kiosk screen refreshed', 'success');
+    });
+    document.getElementById('kiosk-fullscreen-btn').addEventListener('click', () => {
+      const el = document.getElementById('tab-kiosk');
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen().catch(() => showToast('Tap browser menu to open full screen', 'error'));
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    document.getElementById('station-url-input').addEventListener('input', renderStationQR);
+    document.getElementById('station-note-input').addEventListener('input', renderStationQR);
+
+    document.getElementById('save-settings-btn').addEventListener('click', () => {
+      state.shopName = document.getElementById('setting-shop-name').value.trim() || 'QuickPrint Wi-Fi';
+      state.upiId = document.getElementById('setting-upi-id').value.trim() || 'quickprint@upi';
+      state.printerName = document.getElementById('setting-printer-name').value.trim() || 'HPB84BD9 (HP DeskJet 4530 series)';
+      state.apiBaseUrl = document.getElementById('setting-api-url').value.trim().replace(/\/+$/, '');
+      persistSettings();
+      renderSettings();
+      showToast('Settings saved!', 'success');
+    });
+
+    // Init
+    renderSettings();
+    renderSummary();
+    renderStationQR();
+    if (window.lucide) lucide.createIcons();
+  </script>
+</body>
+</html>

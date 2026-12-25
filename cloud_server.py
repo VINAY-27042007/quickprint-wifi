@@ -1,0 +1,246 @@
+import hashlib
+import hmac
+import os
+import re
+import time
+import uuid
+from collections import deque
+from pathlib import Path
+from flask import Flask, jsonify, request, send_file
+from PIL import Image
+import razorpay
+
+UPLOAD_DIR = Path("uploads")
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() == "true"
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+WORKER_TOKEN = os.getenv("WORKER_TOKEN", "change-this-secret-token")
+
+rzp_client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)) if not DEMO_MODE else None
+
+app = Flask(__name__)
+
+# In-memory job store (for production, replace with SQLite/Redis)
+jobs = {}
+job_queue = deque()
+kiosk_state = {
+    "status": "idle",        # idle | printing | completed | error
+    "message": "Ready for the next customer.",
+    "updated_at": time.time(),
+}
+
+
+def count_pdf_pages(pdf_path: Path, fallback: int = 1) -> int:
+    try:
+        from pypdf import PdfReader
+        return max(1, len(PdfReader(str(pdf_path)).pages))
+    except Exception:
+        try:
+            raw = pdf_path.read_bytes().decode("latin1", errors="ignore")
+            hits = re.findall(r"/Type\s*/Page[^s]", raw)
+            if hits:
+                return len(hits)
+        except Exception:
+            pass
+    return max(1, fallback)
+
+
+def convert_to_pdf(src: Path) -> Path:
+    if src.suffix.lower() == ".pdf":
+        return src
+    if src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
+        out = src.with_suffix(".pdf")
+        Image.open(src).convert("RGB").save(out, "PDF")
+        try:
+            src.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return out
+    return src
+
+
+def check_worker_auth() -> bool:
+    auth = request.headers.get("Authorization", "")
+    return auth == f"Bearer {WORKER_TOKEN}"
+
+
+@app.get("/")
+def home():
+    return send_file("smartprint_kiosk.html")
+
+
+@app.get("/api/kiosk-status")
+def api_kiosk_status():
+    return jsonify({
+        "status": kiosk_state["status"],
+        "message": kiosk_state["message"],
+        "queued_count": len(job_queue),
+        "updated_at": kiosk_state["updated_at"],
+    })
+
+
+@app.post("/api/create-order")
+def create_order():
+    files = request.files.getlist("files")
+    if not files:
+        return jsonify({"error": "No files uploaded"}), 400
+
+    color = request.form.get("color", "bw")
+    sides = request.form.get("sides", "single")
+    copies = max(1, min(99, int(request.form.get("copies", 1))))
+    client_pages = max(1, int(request.form.get("pages", 1)))
+
+    job_id = uuid.uuid4().hex[:10]
+    saved_paths = []
+    server_pages = 0
+
+    for idx, f in enumerate(files):
+        ext = Path(f.filename or "file.pdf").suffix.lower() or ".pdf"
+        dest = UPLOAD_DIR / f"{job_id}_{idx}{ext}"
+        f.save(dest)
+        pdf_path = convert_to_pdf(dest)
+        saved_paths.append(str(pdf_path))
+        if pdf_path.suffix.lower() == ".pdf":
+            server_pages += count_pdf_pages(pdf_path, fallback=1)
+        else:
+            server_pages += 1
+
+    pages = max(server_pages, 1) if server_pages > 0 else client_pages
+    rate = 10 if color == "color" else 2
+    amount_inr = pages * copies * rate
+
+    job_meta = {
+        "job_id": job_id,
+        "paths": saved_paths,
+        "color": color,
+        "sides": sides,
+        "copies": copies,
+        "pages": pages,
+        "amount_inr": amount_inr,
+        "status": "pending_payment",
+        "created_at": time.time(),
+    }
+
+    if DEMO_MODE:
+        jobs[job_id] = job_meta
+        return jsonify({
+            "demo": True,
+            "job_id": job_id,
+            "amount_inr": amount_inr,
+            "pages": pages,
+        })
+
+    order = rzp_client.order.create({
+        "amount": amount_inr * 100,
+        "currency": "INR",
+        "receipt": f"QP-{job_id}",
+        "payment_capture": 1,
+    })
+    job_meta["job_id"] = order["id"]
+    jobs[order["id"]] = job_meta
+    return jsonify({
+        "demo": False,
+        "job_id": order["id"],
+        "razorpay_order_id": order["id"],
+        "razorpay_key_id": RAZORPAY_KEY_ID,
+        "amount_paise": order["amount"],
+        "amount_inr": amount_inr,
+        "pages": pages,
+    })
+
+
+@app.post("/api/verify-and-print")
+def verify_and_print():
+    data = request.get_json(force=True) or {}
+    job_id = data.get("job_id")
+    job = jobs.get(job_id)
+    if not job:
+        return jsonify({"error": "Job not found"}), 404
+
+    if job["status"] in {"queued", "printing", "completed"}:
+        return jsonify({"status": job["status"], "printer": "HPB84BD9 (HP DeskJet 4530 series)", "amount_inr": job["amount_inr"]})
+
+    if not DEMO_MODE:
+        body = f"{data.get('razorpay_order_id', '')}|{data.get('razorpay_payment_id', '')}".encode()
+        expected = hmac.new(RAZORPAY_KEY_SECRET.encode(), body, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, data.get("razorpay_signature", "")):
+            return jsonify({"error": "Invalid Razorpay signature"}), 400
+
+    job["status"] = "queued"
+    job_queue.append(job_id)
+    kiosk_state["status"] = "printing"
+    kiosk_state["message"] = f"Queued {job['pages'] * job['copies']} page(s) ({job['color'].upper()}, {job['sides']})."
+    kiosk_state["updated_at"] = time.time()
+
+    return jsonify({
+        "status": "queued",
+        "printer": "HPB84BD9 (HP DeskJet 4530 series)",
+        "amount_inr": job["amount_inr"],
+    })
+
+
+@app.get("/api/next-job")
+def next_job():
+    if not check_worker_auth():
+        return jsonify({"error": "Unauthorized"}), 401
+    if not job_queue:
+        return jsonify({"job": None})
+
+    job_id = job_queue.popleft()
+    job = jobs.get(job_id)
+    if not job:
+        return jsonify({"job": None})
+
+    job["status"] = "printing"
+    return jsonify({
+        "job": {
+            "job_id": job_id,
+            "file_count": len(job["paths"]),
+            "color": job["color"],
+            "sides": job["sides"],
+            "copies": job["copies"],
+            "pages": job["pages"],
+            "amount_inr": job["amount_inr"],
+        }
+    })
+
+
+@app.get("/api/job-file/<job_id>/<int:index>")
+def job_file(job_id, index):
+    if not check_worker_auth():
+        return jsonify({"error": "Unauthorized"}), 401
+    job = jobs.get(job_id)
+    if not job or index < 0 or index >= len(job["paths"]):
+        return jsonify({"error": "File not found"}), 404
+    return send_file(job["paths"][index], as_attachment=True)
+
+
+@app.post("/api/job-status/<job_id>")
+def update_job_status(job_id):
+    if not check_worker_auth():
+        return jsonify({"error": "Unauthorized"}), 401
+    data = request.get_json(force=True) or {}
+    status = data.get("status", "completed")
+    message = data.get("message", "")
+
+    job = jobs.get(job_id)
+    if job:
+        job["status"] = status
+        if status == "completed":
+            for p_str in job["paths"]:
+                try:
+                    Path(p_str).unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+    kiosk_state["status"] = status
+    kiosk_state["message"] = message or ("Please collect your printed pages!" if status == "completed" else "")
+    kiosk_state["updated_at"] = time.time()
+    return jsonify({"ok": True})
+
+
+if __name__ == "__main__":
+    port = int(os.getenv("PORT", "5000"))
+    app.run(host="0.0.0.0", port=port)
