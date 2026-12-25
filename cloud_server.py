@@ -59,18 +59,36 @@ def count_pdf_pages(pdf_path: Path, fallback: int = 1) -> int:
     return max(1, fallback)
 
 
-def convert_to_pdf(src: Path) -> Path:
-    if src.suffix.lower() == ".pdf":
-        return src
-    if src.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
-        out = src.with_suffix(".pdf")
-        Image.open(src).convert("RGB").save(out, "PDF")
+def prepare_printable_pages(src: Path, color: str) -> list:
+    """Converts uploaded PDFs/images into HP-compatible JPEG pages (fixes IPP 0x040A!)."""
+    ext = src.suffix.lower()
+    out_paths = []
+    if ext == ".pdf":
+        try:
+            import pypdfium2 as pdfium
+            pdf = pdfium.PdfDocument(str(src))
+            for i in range(len(pdf)):
+                page = pdf[i]
+                img = page.render(scale=2.0).to_pil().convert("L" if color == "bw" else "RGB")
+                out = src.with_name(f"{src.stem}_p{i}.jpg")
+                img.convert("RGB").save(out, "JPEG", quality=92)
+                out_paths.append(str(out))
+            pdf.close()
+            src.unlink(missing_ok=True)
+            if out_paths:
+                return out_paths
+        except Exception:
+            return [str(src)]
+    if ext in {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}:
+        img = Image.open(src).convert("L" if color == "bw" else "RGB")
+        out = src.with_name(f"{src.stem}_p0.jpg")
+        img.convert("RGB").save(out, "JPEG", quality=92)
         try:
             src.unlink(missing_ok=True)
         except Exception:
             pass
-        return out
-    return src
+        return [str(out)]
+    return [str(src)]
 
 
 def check_worker_auth() -> bool:
@@ -130,12 +148,9 @@ def create_order():
         ext = Path(f.filename or "file.pdf").suffix.lower() or ".pdf"
         dest = UPLOAD_DIR / f"{job_id}_{idx}{ext}"
         f.save(dest)
-        pdf_path = convert_to_pdf(dest)
-        saved_paths.append(str(pdf_path))
-        if pdf_path.suffix.lower() == ".pdf":
-            server_pages += count_pdf_pages(pdf_path, fallback=1)
-        else:
-            server_pages += 1
+        page_paths = prepare_printable_pages(dest, color)
+        saved_paths.extend(page_paths)
+        server_pages += len(page_paths)
 
     pages = max(server_pages, 1) if server_pages > 0 else client_pages
     rate = 10 if color == "color" else 2
